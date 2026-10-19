@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.1 (2026-10-19)
 - AI clans earn a point for every battle again. Battles the AI resolves in quick succession (several
   a second during the AI turns) counted as one, so a clan fighting three times got 1 point. Each
   battle now starts at the game's `PendingBattle` event; reinforcing armies still earn nothing extra.
