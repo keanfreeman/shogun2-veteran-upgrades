@@ -78,6 +78,19 @@ reversed.
   `SetTooltipText(text, true)` sets the tooltip for all states; `ShaderTechniqueSet("normal_t0" |
   "set_greyscale_t0", true)`.
 - The campaign UI is rebuilt after every battle (`UICreated` again): drop all component references.
+- `root:Find(id)` finds a component by name anywhere in the UI (engine-side), without walking the tree.
+- `Visible()` isn't reliable for the HUD at the first turn start: UEFC's fog toggle
+  (`yy_fog_toggle_button`, in its `menu_bar` layout) reported invisible while on screen, though it
+  was visible at `UICreated` a few seconds earlier.
+- `UIComponent:TextDimensions()` returns the text's width (53 for "Veterans" in a skill node label).
+
+## Battle events (seen in game, AI battles included)
+- Each battle fires `PendingBattle`, then per army `CharacterCompletedBattle` (main armies) or
+  `CharacterParticipatedAsSecondaryGeneralInBattle` (reinforcements) followed by that army's
+  `UnitCompletedBattle` events, then `BattleCompleted`. `PendingBattle` / `BattleCompleted` also fire
+  for battles where no unit fought.
+- During the AI turns several battles resolve within one second, so grouping unit events by time
+  merges them.
 
 ## Multiplayer campaigns (from empire.retail.dll; not yet confirmed in game)
 

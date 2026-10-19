@@ -108,6 +108,16 @@ F("FactionTurnStart", { string = "oda" })
 local oda_bundles = 0
 for k in pairs(MOCK.bundles) do if string.sub(k, 1, 4) == "oda/" then oda_bundles = oda_bundles + 1 end end
 check(oda_bundles >= 1, "AI clan bought stat upgrades (" .. oda_bundles .. " bundles)")
+-- AI battles resolve within a second of each other: PendingBattle starts each one. A reinforcing army
+-- (a second group of the clan's units in the same battle) earns nothing extra.
+local function ai_pool(f) return VU_UNDER_TEST.state.ai[f] and VU_UNDER_TEST.state.ai[f].pool or 0 end
+local takeda0 = ai_pool("takeda")
+for _ = 1, 3 do
+	F("PendingBattle", {})
+	for _, u in ipairs({ "Inf_Spear_Yari_Ashigaru", "Inf_Spear_Yari_Ashigaru" }) do F("UnitCompletedBattle", { human = false, faction = "takeda", unit = u, won = true }) end
+	F("BattleCompleted", {})
+end
+check(ai_pool("takeda") - takeda0 == 3, "3 AI battles in the same second = 3 points (" .. (ai_pool("takeda") - takeda0) .. ")")
 
 -- Save / load round trip ------------------------------------------------------------------
 F("SavingGame", {})

@@ -931,6 +931,9 @@ local function vu_selected_card()
 	return nil
 end
 
+-- Buttons other mods stack under the advisor button, top to bottom (UEFC: the fog-of-war toggle).
+local VU_COLUMN_BUTTONS = { "yy_fog_toggle_button" }
+
 local function vu_place_hud_button()
 	if not VU.button then return end
 	local b = UIComponent(VU.button)
@@ -945,15 +948,49 @@ local function vu_place_hud_button()
 			adv = adv or a
 		end
 	end
+	local below = "show-advice button"
 	if adv then
 		pcall(function()
 			local a = UIComponent(adv)
 			local ax, ay = a:Position()
 			x, y = ax + (a:Width() - b:Width()) / 2, ay + a:Height() + 8
 		end)
+		-- Buttons that overhauls add under the advisor's, found by name (walking the UI tree to find
+		-- them crashes the game, docs/ENGINE_NOTES.md). Their Visible() isn't trusted: at the first turn
+		-- start UEFC's fog toggle reported invisible while on screen, and the button covered it.
+		pcall(function()
+			local a = UIComponent(adv)
+			local ax, ay = a:Position()
+			local cx, bottom = ax + a:Width() / 2, ay + a:Height()
+			for _, id in ipairs(VU_COLUMN_BUTTONS) do
+				pcall(function()
+					local found = VU.root:Find(id)
+					if not found then return end
+					local s = UIComponent(found)
+					local sx, sy = s:Position()
+					if VU_DEBUG then vu_log("hud column:", id, "pos", sx, sy, "size", s:Width(), s:Height()) end
+					if math.abs(sx + s:Width() / 2 - cx) < a:Width() / 2 and sy >= ay and sy <= bottom + 8
+						and sy + s:Height() > bottom then
+						bottom, below = sy + s:Height(), id
+					end
+				end)
+			end
+			y = bottom + 8
+		end)
 	end
 	pcall(function() b:MoveTo(math.floor(x), math.floor(y)) end)
-	vu_log("hud button at", math.floor(x), math.floor(y), adv and "(below the show-advice button)" or "(fallback position)")
+	-- The icon stays centred under the column; the label is wider than the column and would run off
+	-- the screen's left edge, so it alone moves right until its text fits.
+	pcall(function()
+		local n = UIComponent(VU.button_name)
+		local nx, ny = n:Position()
+		local tw = 62   -- "Veterans" in the node's font, if the engine can't measure it
+		pcall(function() local w = n:TextDimensions() if type(w) == "number" and w > 0 then tw = w end end)
+		local min_x = 2 - (n:Width() - tw) / 2   -- the label's text is centred in it
+		if nx < min_x then n:MoveTo(math.floor(min_x), ny) end
+		if VU_DEBUG then vu_log("hud label at", math.floor(math.max(nx, min_x)), ny, "text width", tw) end
+	end)
+	vu_log("hud button at", math.floor(x), math.floor(y), adv and "(below " .. below .. ")" or "(fallback position)")
 end
 
 local function vu_create_hud_button()
@@ -983,6 +1020,7 @@ local function vu_create_hud_button()
 		pcall(function() UIComponent(icon):ShaderTechniqueSet("normal_t0", true) end)
 	end
 	vu_set_text(name, "Veterans")
+	VU.button_name = name
 	-- Let the node itself receive the mouse, so it highlights on hover and presses on click.
 	for _, a in ipairs({ icon, name }) do
 		if a then pcall(function() UIComponent(a):SetInteractive(false) end) end
@@ -1824,6 +1862,8 @@ local function VU_OnUnitCompletedBattle(context)
 			vu_guard("mp legacy", vu_mp_settle_legacy, context)
 			VU.battle_earned = VU.battle_earned or {}
 		else
+			-- A new battle starts at PendingBattle (VU_OnPendingBattle); the gap is a fallback. The gap
+			-- alone merged an AI clan's battles a second apart into one (3 battles, 1 point).
 			local now = os.time()
 			if now - (VU.last_battle_t or 0) > VU_BATTLE_GAP then VU.battle_earned = {} end
 			VU.last_battle_t = now
@@ -1859,6 +1899,14 @@ end
 
 local function VU_OnCharacterCompletedBattle(context)
 	if vu_is_mp() then VU.battle_earned = {} end
+end
+
+-- Each battle runs PendingBattle, its armies' Character-/UnitCompletedBattle events (reinforcing armies'
+-- generals fire CharacterParticipatedAsSecondaryGeneralInBattle), then BattleCompleted - AI battles too.
+-- Single player only: multiplayer keeps its own grouping (tested in lockstep).
+local function VU_OnPendingBattle(context)
+	if VU_DEBUG then vu_log("event: PendingBattle") end
+	if not vu_is_mp() then VU.battle_earned = {} end
 end
 
 -- AI spending: repeatedly buy the cheapest affordable stat/passive upgrade among the unit types the
@@ -1994,6 +2042,7 @@ for _, reg in ipairs({
 	{ "CharacterCompletedBattle", VU_OnCharacterCompletedBattle },
 	{ "ComponentLClickUp", VU_OnComponentLClickUp },
 	{ "TimeTrigger", VU_OnTimeTrigger },
+	{ "PendingBattle", VU_OnPendingBattle },
 }) do
 	local ok, err = pcall(EpisodicScripting.AddEventCallBack, reg[1], reg[2])
 	if not ok then vu_log("AddEventCallBack failed for", reg[1], tostring(err)) end
